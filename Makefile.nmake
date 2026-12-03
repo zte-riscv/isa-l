@@ -44,6 +44,7 @@ objs = \
 	bin\flatten_ll.obj \
 	bin\encode_df.obj \
 	bin\igzip_icf_body.obj \
+	bin\proc_heap_base.obj \
 	bin\huff_codes.obj \
 	bin\igzip_inflate.obj \
 	bin\mem_zero_detect_base.obj \
@@ -193,7 +194,6 @@ objs = \
 	bin\igzip_inflate_multibinary.obj \
 	bin\encode_df_04.obj \
 	bin\encode_df_06.obj \
-	bin\proc_heap.obj \
 	bin\igzip_deflate_hash.obj \
 	bin\igzip_gen_icf_map_lh1_06.obj \
 	bin\igzip_gen_icf_map_lh1_04.obj \
@@ -284,8 +284,10 @@ ex = \
 	igzip_example.exe \
 	igzip_inflate_example.exe \
 	igzip_sync_flush_example.exe \
+	igzip_stateless_example.exe \
 	ec_simple_example.exe \
-	ec_piggyback_example.exe
+	ec_piggyback_example.exe \
+	raid_recovery_example.exe
 
 {examples\ec}.c.obj:
 	$(CC) $(CFLAGS) /c -Fo$@ $?

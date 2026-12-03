@@ -41,10 +41,17 @@ default rel
 %define ISAL_DECODE_LONG_BITS 12
 %define ISAL_DECODE_SHORT_BITS 10
 
+%ifdef USE_HSWNI
+%define COPY_SIZE 32
+%define copy_reg ymm1
+%else
 %define COPY_SIZE 16
+%define copy_reg xmm1
+%endif
 %define	COPY_LEN_MAX 258
 
 %define IN_BUFFER_SLOP 8
+;; Exactly enough: one main loop pass writes up to OUT_BUFFER_SLOP bytes past next_out
 %define OUT_BUFFER_SLOP	COPY_SIZE + COPY_LEN_MAX
 
 %include "inflate_data_structs.asm"
@@ -95,7 +102,6 @@ extern rfc1951_lookup_table
 ;; rdi	arg1
 %define	tmp1		rdi
 %define look_back_dist2 rdi
-%define next_bits2	rdi
 %define next_sym3	rdi
 
 ;; rsi	arg2
@@ -520,6 +526,14 @@ loop_block:
 	mov	tmp3, (1 << ISAL_DECODE_LONG_BITS) - 1
 	and	tmp3, read_in
 
+	;; Find index to speculatively preload the next dist code from.
+	;; read_in_length may be as low as 9 here, but the last reload filled
+	;; all 64 bits of read_in and at most 48 were consumed since (15 + 13
+	;; for a dist code and its extra bits, 15 + 5 for a lit/len code and
+	;; its extra bits), so the low 16 bits already hold stream bits.
+	mov	next_bits %+ d, (1 << ISAL_DECODE_SHORT_BITS) - 1
+	and	next_bits, read_in
+
 	;; Start reloading read_in
 	mov	tmp1, [next_in]
 	SHLX	tmp1, tmp1, read_in_length
@@ -535,17 +549,15 @@ loop_block:
 	;; Specutively load next_sym for next loop if a literal was decoded
 	mov	next_sym %+ d, dword [state + _lit_huff_code + LARGE_SHORT_CODE_SIZE * tmp3]
 
-	;; Finish updating read_in_length for read_in
-	mov	tmp1, 64
-	sub	tmp1, read_in_length
-	shr	tmp1, 3
-	add	next_in, tmp1
-	lea	read_in_length, [read_in_length + 8 * tmp1]
-
 	;; Specultively load next dist code
-	mov	next_bits2, (1 << ISAL_DECODE_SHORT_BITS) - 1
-	and	next_bits2, read_in
-	movzx	next_sym3, word [state + _dist_huff_code + SMALL_SHORT_CODE_SIZE * next_bits2]
+	movzx	next_sym3, word [state + _dist_huff_code + SMALL_SHORT_CODE_SIZE * next_bits]
+
+	;; Finish updating read_in_length for read_in
+	mov	tmp2, 64
+	sub	tmp2, read_in_length
+	shr	tmp2, 3
+	add	next_in, tmp2
+	lea	read_in_length, [read_in_length + 8 * tmp2]
 
 	;; Check if next_sym2 is a literal, length, or end of block symbol
 	cmp	next_sym2, 256
@@ -583,8 +595,8 @@ decode_len_dist:
 
 	;; Check if a valid look back distances was decoded
 	cmp	copy_start, [rsp + start_out_mem_offset]
-	jl	invalid_look_back_distance
-	MOVDQU	xmm1, [copy_start]
+	jl	invalid_look_back_distance_pre
+	MOVDQU	copy_reg, [copy_start]
 
 	;; Set tmp2 to be the minimum of COPY_SIZE and repeat_length
 	;; This is to decrease use of small_byte_copy branch
@@ -598,23 +610,23 @@ decode_len_dist:
 
 large_byte_copy:
 	;; Copy length distance pair when memory overlap is not an issue
-	MOVDQU [copy_start + look_back_dist2], xmm1
+	MOVDQU [copy_start + look_back_dist2], copy_reg
 
 	sub	repeat_length, COPY_SIZE
 	jle	loop_block
 
 	add	copy_start, COPY_SIZE
-	MOVDQU	xmm1, [copy_start]
+	MOVDQU	copy_reg, [copy_start]
 	jmp	large_byte_copy
 
 small_byte_copy_pre:
 	;; Copy length distance pair when source and destination overlap
 	add	repeat_length, look_back_dist2
 small_byte_copy:
-	MOVDQU [copy_start + look_back_dist2], xmm1
+	MOVDQU [copy_start + look_back_dist2], copy_reg
 
 	shl	look_back_dist2, 1
-	MOVDQU	xmm1, [copy_start]
+	MOVDQU	copy_reg, [copy_start]
 	cmp	look_back_dist2, COPY_SIZE
 	jl	small_byte_copy
 
@@ -735,9 +747,17 @@ out_buffer_overflow_lit:
 	cmp	next_sym, 256
 	jl	end
 	mov	dword [state + _write_overflow_len], next_sym_num %+ d
-	jg	decode_len_dist_2
-	jmp	end_state
+	je	end_state
 
+	;; The match starts after the literals held in write_overflow_lits,
+	;; so its distance also counts them
+	sub	[rsp + start_out_mem_offset], next_sym_num
+	jmp	decode_len_dist_2
+
+invalid_look_back_distance_pre:
+	;; The main loop moves next_out past a copy before it decodes the
+	;; distance, so take back the bytes of the copy
+	sub	next_out, repeat_length
 invalid_look_back_distance:
 	mov	rax, INVALID_LOOKBACK
 	jmp	end
@@ -747,6 +767,8 @@ invalid_dist_symbol_ %+ next_sym:
 	jl	end_of_input
 	jmp	invalid_symbol
 invalid_dist_symbol_ %+ next_sym3:
+	;; Only the main loop gets here, after moving next_out past the copy
+	sub	next_out, repeat_length
 	cmp	read_in_length, next_sym3
 	jl	end_of_input
 invalid_symbol:
@@ -772,7 +794,10 @@ end:
 	mov	[state + _read_in], read_in
 	mov	[state + _read_in_length], read_in_length %+ d
 
-	;; Set avail_out
+	;; Set avail_out. The error exits of the main loop leave end_out and
+	;; end_in short by the buffer slops, so use the ends from the state.
+	mov	end_out %+ d, dword [state + _avail_out]
+	add	end_out, [state + _next_out]
 	sub	end_out, next_out
 	mov	dword [state + _avail_out], end_out %+ d
 
@@ -784,13 +809,18 @@ end:
 	;; Set next_out
 	mov	[state + _next_out], next_out
 
-	;; Set next_in
-	mov	[state + _next_in], next_in
-
 	;; Set avail_in
+	mov	end_in %+ d, dword [state + _avail_in]
+	add	end_in, [state + _next_in]
 	sub	end_in, next_in
 	mov	[state + _avail_in], end_in %+ d
 
+	;; Set next_in
+	mov	[state + _next_in], next_in
+
+%ifdef USE_HSWNI
+	vzeroupper
+%endif
 	FUNC_RESTORE
 
 	ret
