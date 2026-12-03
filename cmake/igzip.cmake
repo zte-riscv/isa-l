@@ -38,11 +38,11 @@ set(IGZIP_BASE_SOURCES
     igzip/igzip_icf_body.c
     igzip/huff_codes.c
     igzip/igzip_inflate.c
+    igzip/proc_heap_base.c
 )
 
 set(IGZIP_BASE_ALIASES_SOURCES
     igzip/igzip_base_aliases.c
-    igzip/proc_heap_base.c
 )
 
 set(IGZIP_X86_64_SOURCES
@@ -61,7 +61,6 @@ set(IGZIP_X86_64_SOURCES
     igzip/igzip_inflate_multibinary.asm
     igzip/encode_df_04.asm
     igzip/encode_df_06.asm
-    igzip/proc_heap.asm
     igzip/igzip_deflate_hash.asm
     igzip/igzip_gen_icf_map_lh1_06.asm
     igzip/igzip_gen_icf_map_lh1_04.asm
@@ -91,6 +90,13 @@ set(IGZIP_RISCV64_SOURCES
     igzip/riscv64/igzip_multibinary_riscv64.S
     igzip/riscv64/igzip_isal_adler32_rvv.S
     igzip/riscv64/igzip_isal_adler32_rvv128.S
+    igzip/riscv64/igzip_deflate_hash_riscv64.S
+    igzip/riscv64/compare258_rvv.S
+    igzip/riscv64/igzip_icf_body_hash_hist_rvv.c
+    igzip/riscv64/igzip_icf_finish_hash_hist_rvv.c
+    igzip/riscv64/igzip_deflate_body_rvv.c
+    igzip/riscv64/igzip_update_histogram_rvv.c
+    igzip/riscv64/igzip_set_long_icf_fg_rvv.c
 )
 
 # Build source list based on architecture
@@ -100,15 +106,11 @@ if(CPU_X86_64)
     list(APPEND IGZIP_SOURCES ${IGZIP_X86_64_SOURCES})
 elseif(CPU_AARCH64)
     list(APPEND IGZIP_SOURCES ${IGZIP_AARCH64_SOURCES})
-    # AArch64 lacks assembly implementation for heap operations, use C fallback
-    list(APPEND IGZIP_SOURCES igzip/proc_heap_base.c)
 elseif(CPU_PPC64LE)
     # PPC64LE uses base aliases
     list(APPEND IGZIP_SOURCES ${IGZIP_BASE_ALIASES_SOURCES})
 elseif(CPU_RISCV64)
     list(APPEND IGZIP_SOURCES ${IGZIP_RISCV64_SOURCES})
-    # RISC-V lacks assembly implementation for heap operations, use C fallback
-    list(APPEND IGZIP_SOURCES igzip/proc_heap_base.c)
 elseif(CPU_UNDEFINED)
     list(APPEND IGZIP_SOURCES ${IGZIP_BASE_ALIASES_SOURCES})
 endif()
@@ -126,6 +128,7 @@ if(ISAL_BUILD_TESTS)
     # Check tests (unit tests that are run by CTest)
     set(IGZIP_CHECK_TESTS
         igzip_rand_test
+        igzip_bounds_test
         igzip_wrapper_hdr_test
         checksum32_funcs_test
     )

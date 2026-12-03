@@ -42,7 +42,6 @@
  %define arg2  rdx
  %define arg3  rcx
  %define arg4  r8
- %define arg5  r9
  %define tmp   r11
  %define tmp3  arg4
  %define func(x) x: endbranch
@@ -69,7 +68,7 @@
  %endmacro
  %macro FUNC_RESTORE 0
 	vmovdqu	xmm6, [rsp + 0*16]
-	vmovdqu	xmm7, [rsp + 1*316]
+	vmovdqu	xmm7, [rsp + 1*16]
 	add	rsp, stack_size
  %endmacro
 
@@ -138,6 +137,7 @@ next_vect:
 	jle	loop128
 
 return_pass:
+	vzeroupper
 	FUNC_RESTORE
 	xor	DWORD(return), DWORD(return)
 	ret
@@ -179,6 +179,7 @@ len_not_aligned:
 	and	tmp3, (128-1)		;Do the unaligned bytes 8 at a time
 
 	;; Run backwards 8 bytes at a time for (tmp3) bytes
+align 16
 loop8_bytes:
 	mov	tmp, vec		;Back to last vector
 	mov 	ptr, [arg2+vec*PS] 	;Fetch last pointer in array
@@ -205,6 +206,7 @@ nextvect_8bytes:
 	je	return_pass
 
 return_fail:
+	vzeroupper
 	FUNC_RESTORE
 	mov	return, 1
 	ret

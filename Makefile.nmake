@@ -44,6 +44,7 @@ objs = \
 	bin\flatten_ll.obj \
 	bin\encode_df.obj \
 	bin\igzip_icf_body.obj \
+	bin\proc_heap_base.obj \
 	bin\huff_codes.obj \
 	bin\igzip_inflate.obj \
 	bin\mem_zero_detect_base.obj \
@@ -94,6 +95,7 @@ objs = \
 	bin\gf_3vect_mad_avx2_gfni.obj \
 	bin\gf_4vect_mad_avx2_gfni.obj \
 	bin\gf_5vect_mad_avx2_gfni.obj \
+	bin\gf_6vect_mad_avx2_gfni.obj \
 	bin\gf_vect_dot_prod_avx512.obj \
 	bin\gf_2vect_dot_prod_avx512.obj \
 	bin\gf_3vect_dot_prod_avx512.obj \
@@ -104,6 +106,9 @@ objs = \
 	bin\gf_vect_dot_prod_avx2_gfni.obj \
 	bin\gf_2vect_dot_prod_avx2_gfni.obj \
 	bin\gf_3vect_dot_prod_avx2_gfni.obj \
+	bin\gf_4vect_dot_prod_avx2_gfni.obj \
+	bin\gf_5vect_dot_prod_avx2_gfni.obj \
+	bin\gf_6vect_dot_prod_avx2_gfni.obj \
 	bin\gf_2vect_dot_prod_avx512_gfni.obj \
 	bin\gf_3vect_dot_prod_avx512_gfni.obj \
 	bin\gf_4vect_dot_prod_avx512_gfni.obj \
@@ -189,7 +194,6 @@ objs = \
 	bin\igzip_inflate_multibinary.obj \
 	bin\encode_df_04.obj \
 	bin\encode_df_06.obj \
-	bin\proc_heap.obj \
 	bin\igzip_deflate_hash.obj \
 	bin\igzip_gen_icf_map_lh1_06.obj \
 	bin\igzip_gen_icf_map_lh1_04.obj \
@@ -280,8 +284,10 @@ ex = \
 	igzip_example.exe \
 	igzip_inflate_example.exe \
 	igzip_sync_flush_example.exe \
+	igzip_stateless_example.exe \
 	ec_simple_example.exe \
-	ec_piggyback_example.exe
+	ec_piggyback_example.exe \
+	raid_recovery_example.exe
 
 {examples\ec}.c.obj:
 	$(CC) $(CFLAGS) /c -Fo$@ $?
@@ -308,6 +314,7 @@ checks = \
 	crc64_funcs_test.exe \
 	crc32_funcs_test.exe \
 	igzip_rand_test.exe \
+	igzip_bounds_test.exe \
 	igzip_wrapper_hdr_test.exe \
 	checksum32_funcs_test.exe \
 	mem_zero_detect_test.exe \

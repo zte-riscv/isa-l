@@ -56,6 +56,13 @@ matrix. Next the parity for all (m - k) blocks are calculated at once.
 	ec_encode_data(len, k, p, g_tbls, frag_ptrs, &frag_ptrs[k]);
 ~~~
 
+For incremental encoding, `ec_encode_data_update()` adds one source's
+contribution to the existing contents of each output buffer using XOR. When
+building parity from scratch, zero the output buffers before the first call,
+then call the function for each source without clearing the outputs between
+calls. Unlike `ec_encode_data()`, this function does not overwrite the output
+buffers.
+
 ### RAID Functions
 
 Functions in the RAID section calculate and operate on XOR and P+Q parity found
@@ -85,6 +92,39 @@ field are defined using the primitive polynomial \f$ x^8 + x^4 + x^3 + x^2 + 1 \
 RAID function usage is similar to erasure code except no coefficient expansion
 step is necessary. As seen in [raid example] the xor_gen() and xor_check()
 functions are used to generate and check parity.
+
+#### RAID Recovery
+
+The [RAID recovery example](../examples/ec/raid_recovery_example.c) demonstrates
+recovering one missing data block with `xor_gen()` and two missing data blocks
+with `ec_init_tables()` and `ec_encode_data()`, using parity from `pq_gen()`.
+It generates parity, overwrites missing data blocks, and checks recovered bytes
+against the originals for every single and double data erasure with 2-16 sources.
+
+The application must identify the missing blocks. `pq_check()` detects a parity
+mismatch but does not identify which block is corrupt. Recovery requires intact
+parity and surviving data, the original data-block order, and allocated output
+buffers. The example uses 32-byte-aligned buffers and lengths divisible by 32.
+Lost parity can be regenerated with `pq_gen()` after all data has been recovered.
+
+For matrix-based recovery as in [ec example], use
+`gf_gen_rs_matrix(encode_matrix, k + 2, k)` to match existing `pq_gen()` parity.
+The Cauchy matrix used by that example by default produces different parity.
+
+Build and run from the repository root with the Makefile build:
+
+```sh
+make -f Makefile.unx raid_recovery_example
+./raid_recovery_example
+```
+
+For an existing CMake build in `build`, compile against its library:
+
+```sh
+cc -Iinclude examples/ec/raid_recovery_example.c -Lbuild \
+	-Wl,-rpath,"$PWD/build" -lisal -o build/raid_recovery_example
+./build/raid_recovery_example
+```
 
 ### CRC Functions
 
@@ -199,6 +239,7 @@ Examples:
 - [raid example]
 - [crc example]
 - [igzip examples]
+- [igzip stateless example]
 
 ---
 
@@ -209,3 +250,4 @@ Examples:
 [crc combine example]: https://github.com/intel/isa-l/blob/master/examples/crc/crc_combine_example.c
 [igzip deflate example]: https://github.com/intel/isa-l/blob/master/igzip/igzip_example.c
 [igzip inflate example]: https://github.com/intel/isa-l/blob/master/igzip/igzip_inflate_example.c
+[igzip stateless example]: https://github.com/intel/isa-l/blob/master/igzip/igzip_stateless_example.c

@@ -40,9 +40,9 @@
 %define FLAG_CPUID1_ECX_AESNI   (1<<25)
 %define FLAG_CPUID1_ECX_OSXSAVE (1<<27)
 %define FLAG_CPUID1_ECX_AVX     (1<<28)
-%define FLAG_CPUID1_EBX_AVX2    (1<<5)
 
 %define FLAG_CPUID7_EBX_AVX2           (1<<5)
+%define FLAG_CPUID7_EBX_BMI2           (1<<8)
 %define FLAG_CPUID7_EBX_AVX512F        (1<<16)
 %define FLAG_CPUID7_EBX_AVX512DQ       (1<<17)
 %define FLAG_CPUID7_EBX_AVX512IFMA     (1<<21)
@@ -61,6 +61,9 @@
 %define FLAG_CPUID7_ECX_BITALG         (1 << 12)
 %define FLAG_CPUID7_ECX_VPOPCNTDQ      (1 << 14)
 
+; CPUID leaf 7, subleaf 1 (EAX=7, ECX=1) flags
+%define FLAG_CPUID7_1_EDX_APX_F        (1 << 21) ; Advanced Performance Extensions
+
 %define FLAGS_CPUID7_EBX_AVX512_G1 (FLAG_CPUID7_EBX_AVX512F | FLAG_CPUID7_EBX_AVX512VL | FLAG_CPUID7_EBX_AVX512BW | FLAG_CPUID7_EBX_AVX512CD | FLAG_CPUID7_EBX_AVX512DQ)
 %define FLAGS_CPUID7_ECX_AVX512_G2 (FLAG_CPUID7_ECX_AVX512VBMI2 | FLAG_CPUID7_ECX_GFNI | FLAG_CPUID7_ECX_VAES | FLAG_CPUID7_ECX_VPCLMULQDQ | FLAG_CPUID7_ECX_VNNI | FLAG_CPUID7_ECX_BITALG | FLAG_CPUID7_ECX_VPOPCNTDQ)
 %define FLAGS_CPUID7_ECX_AVX2_G2 (FLAG_CPUID7_ECX_GFNI | FLAG_CPUID7_ECX_VAES | FLAG_CPUID7_ECX_VPCLMULQDQ)
@@ -69,6 +72,7 @@
 %define FLAG_XGETBV_EAX_YMM            (1<<2)
 %define FLAG_XGETBV_EAX_XMM_YMM        0x6
 %define FLAG_XGETBV_EAX_ZMM_OPM        0xe0
+%define FLAG_XGETBV_EAX_APX            (1<<19)
 
 %define FLAG_CPUID1_EAX_STEP_MASK	0xfffffff0
 %define FLAG_CPUID1_EAX_HYGON1		0x00900f00
@@ -200,9 +204,15 @@
 
 %ifdef INTEL_CET_ENABLED
  %ifdef __NASM_VER__
+   %ifidn __OUTPUT_FORMAT__,elf64
+%if __NASM_VERSION_ID__ >= 0x020f0000
 section .note.gnu.property  note  alloc noexec align=8
+%else
+section .note.gnu.property  progbits  alloc noexec align=8
+%endif
 DD 0x00000004,0x00000010,0x00000005,0x00554e47
 DD 0xc0000002,0x00000004,0x00000003,0x00000000
+   %endif
  %endif
 %endif
 
